@@ -1,6 +1,8 @@
 ---
 config:
-  web-enabled: true
-  bind-web-address: http://127.0.0.1:8443
-  web-admin-user: volttron-admin
-  web-admin-password: change-me
+  web:
+    bind-web-address: http://127.0.0.1:8443
+web_setup:
+  enabled: true
+  admin-user: volttron-admin
+  admin-password: change-me

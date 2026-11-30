@@ -1,0 +1,11 @@
+---
+- name: ensure config options in {{ ini_section }}
+  community.general.ini_file:
+    path: "{{ volttron_home }}/config"
+    section: "{{ ini_section }}"
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+    mode: '0600'
+    backup: true
+  loop: "{{ platform_ini_sections[ini_section] | dict2items }}"
+  no_log: true

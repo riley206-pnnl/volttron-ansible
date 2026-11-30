@@ -8,7 +8,6 @@
     ## some standard ansible vars where we want to ensure assignment and defaults
     ansible_user: "{{ ansible_user | default(ansible_user_id) }}"
     ansible_python_interpreter: "{{ ansible_python_interpreter | default('{{discovered_interpreter_python}}') }}"
-    instance_name: "{{ host_configuration['config']['instance-name'] | default(inventory_hostname) }}"
 
     ### Variable to allow for different python interpreters between ansible and the volttron platform env.
     python_interpreter: "{{ python_interpreter | default('{{ansible_python_interpreter}}') }}"
@@ -124,36 +123,30 @@
 - set_fact:
     original_ansible_python_interpreter: "{{ ansible_python_interpreter }}"
 - name: load host configuration
-  local_action:
-    module: include_vars
+  ansible.builtin.include_vars:
     file: "{{ deployment_platform_config_file }}"
     name: host_configuration
-- set_fact:
-    messagebus: "{{ host_configuration['config']['messagebus'] | default('zmq') }}"
-    instance_name: "{{ host_configuration['config']['instance-name'] | default(inventory_hostname) }}"
-    agent_isolation_mode: "{{host_configuration['config']['agent-isolation-mode'] | default('True') }}"
-    auth_enabled: "{{host_configuration['config']['auth-enabled'] | default('False') }}"
-    enable_federation: "{{host_configuration['config']['enable-federation'] | default('False') }}"
-    federation_url: "{{host_configuration['config']['federation-url'] | default(omit) }}"
-    web_enabled: "{{ host_configuration['config']['web-enabled'] | default(True) }}"
-    web_bind_address: "{{ host_configuration['config']['bind-web-address'] | default('http://127.0.0.1:8443') }}"
-    web_secret_key: "{{ host_configuration['config']['web-secret-key'] | default('') }}"
-    web_admin_user: "{{ host_configuration['config']['web-admin-user'] | default('') }}"
-    web_admin_password: "{{ host_configuration['config']['web-admin-password'] | default('') }}"
-    web_admin_groups: "{{ host_configuration['config']['web-admin-groups'] | default(['admin', 'vui']) }}"
-    web_packages: "{{ host_configuration['config']['web-packages'] | default(['volttron-lib-tree', 'volttron-lib-web']) }}"
-    web_ssl_cert: "{{ host_configuration['config']['web-ssl-cert'] | default('') }}"
-    web_ssl_key: "{{ host_configuration['config']['web-ssl-key'] | default('') }}"
-    web_config_keys:
-    - web-enabled
-    - bind-web-address
-    - web-secret-key
-    - web-admin-user
-    - web-admin-password
-    - web-admin-groups
-    - web-packages
-    - web-ssl-cert
-    - web-ssl-key
+  no_log: true
+
+- name: require a mapping for each named config section
+  ansible.builtin.assert:
+    that:
+    - host_configuration.config is defined and host_configuration.config is mapping
+    - host_configuration.config.values() | reject('mapping') | list | length == 0
+    fail_msg: "Use config.<section>.<option> in the host YAML (for example, config.volttron.instance-name). Flat config is not supported."
+
+- name: derive platform and web setup values
+  ansible.builtin.set_fact:
+    messagebus: "{{ host_configuration.config.volttron['messagebus'] | default('zmq') }}"
+    instance_name: "{{ host_configuration.config.volttron['instance-name'] | default(inventory_hostname) }}"
+    web_enabled: "{{ host_configuration.web_setup.enabled | default(True) }}"
+    web_bind_address: "{{ host_configuration.config.web['bind-web-address'] | default('http://127.0.0.1:8443') }}"
+    web_secret_key: "{{ host_configuration.config.web['web-secret-key'] | default('') }}"
+    web_admin_user: "{{ host_configuration.web_setup['admin-user'] | default('') }}"
+    web_admin_password: "{{ host_configuration.web_setup['admin-password'] | default('') }}"
+    web_admin_groups: "{{ host_configuration.web_setup['admin-groups'] | default(['admin', 'vui']) }}"
+    web_packages: "{{ host_configuration.web_setup.packages | default(['volttron-lib-tree', 'volttron-lib-web']) }}"
+  no_log: true
 
 - name: print all default VOLTTRON recipe facts
   debug:
