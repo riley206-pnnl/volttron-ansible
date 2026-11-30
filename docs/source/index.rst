@@ -446,48 +446,49 @@ Available platform configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For every platform, it is required that there be a configuration file at the path configured in the
-inventory. This file supports two top-level keys: The ``config`` key has content which is used to directly
-populate the platform config (in ``$VOLTTRON_HOME/config``). It is also parsed by various
-recipe components to determine which message bus is in use and to detect if some optional features
-(such as web) are in use. The ``agents`` config contains details of agents to be installed into the platform. 
-This config consists of a series of agent configurations named based of agent identity, and each of
-those sections has a set of key valu pairs which are used to tell ansible how to install the agent,
-such as the agent's package name that will be used with ``vctl install``, any additional libraries
-that are required, and the agent's configuration file and configuration store entries. Included in
-that set is setting the initial running state of the agent, and whether or not it is enabled to
-autostart on platform start.
+inventory. Under ``config``, list each INI section by name, with that section's options nested
+beneath it. For example::
+
+  config:
+    volttron:
+      instance-name: campus-a
+      messagebus: zmq
+
+Flat ``config`` mappings are not supported. An optional ``federation`` mapping under ``config``
+is written to ``[federation]`` only when provided. Supply it only for a platform version that
+supports the new section. The role does not remove sections or options already on disk when
+they are omitted from the host YAML.
+
+The separate ``agents`` mapping contains agent deployment settings keyed by agent identity, such
+as the package to install, configuration store entries, and desired running state.
 
 Web configuration
 ~~~~~~~~~~~~~~~~~
 
-The install platform recipe can install and configure the VOLTTRON web service. Web support is
-enabled by default and can be disabled in the platform configuration file::
+Web setup is enabled by default. To disable it::
 
-  config:
-    web-enabled: false
+  web_setup:
+    enabled: false
 
 When enabled, the role installs ``volttron-lib-tree`` and ``volttron-lib-web`` by default and writes
-the ``[web]`` section in ``$VOLTTRON_HOME/config``. The bind address defaults to localhost and can be
-overridden with ``bind-web-address``::
-
-  config:
-    web-enabled: true
-    bind-web-address: http://0.0.0.0:8443
-
-To create a web user for the admin UI or VUI REST API, provide both ``web-admin-user`` and
-``web-admin-password``. User creation is skipped when either value is omitted.
+the ``[web]`` section. Put actual INI options under ``config.web``. Put Ansible-only settings,
+including optional administrator credentials, under ``web_setup``:
 
 .. code-block:: yaml
 
   config:
-    web-enabled: true
-    bind-web-address: http://0.0.0.0:8443
-    web-admin-user: volttron-admin
-    web-admin-password: change-me
+    volttron:
+      instance-name: campus-a
+    web:
+      bind-web-address: http://127.0.0.1:8443
+  web_setup:
+    enabled: true
+    admin-user: volttron-admin
+    admin-password: change-me
 
-The default web user groups are ``admin`` and ``vui``. Override them with ``web-admin-groups`` when
-needed. The generated web secret key is preserved across subsequent runs unless
-``web-secret-key`` is explicitly set.
+Web user creation is skipped if either credential is omitted. The default user groups are
+``admin`` and ``vui`` (override with ``web_setup.admin-groups``). The generated web secret key is
+preserved across subsequent runs unless ``config.web.web-secret-key`` is explicitly set.
 
 .. toctree::
    :maxdepth: 2

@@ -1,0 +1,3 @@
+---
+# This entry point lets the installer require a collection that understands sectioned host YAML.
+- ansible.builtin.import_playbook: install_platform.yml

@@ -1,0 +1,44 @@
+---
+- name: read existing web secret key
+  ansible.builtin.command:
+    argv:
+    - "{{ volttron_venv }}/bin/python"
+    - -c
+    - >-
+      from configparser import ConfigParser; from pathlib import Path; import sys;
+      c = ConfigParser(interpolation=None); c.read(Path(sys.argv[1]) / 'config');
+      print(c.get('web', 'web-secret-key', fallback=''))
+    - "{{ volttron_home }}"
+  register: existing_web_secret_key
+  changed_when: false
+  failed_when: false
+  when: web_enabled | bool
+  no_log: true
+
+- name: choose web secret key
+  ansible.builtin.set_fact:
+    effective_web_secret_key: "{{ web_secret_key or (existing_web_secret_key.stdout | default('')) or lookup('password', '/dev/null length=43 chars=ascii_letters,digits') }}"
+  when: web_enabled | bool
+  no_log: true
+
+- name: collect non-web INI sections and set platform defaults
+  ansible.builtin.set_fact:
+    platform_ini_sections: >-
+      {{ host_configuration.config | dict2items | rejectattr('key', 'equalto', 'web')
+         | list | items2dict | combine({'volttron': {'instance-name': instance_name, 'messagebus': messagebus}},
+                                       recursive=true) }}
+  no_log: true
+
+- name: add the web INI section when enabled
+  ansible.builtin.set_fact:
+    platform_ini_sections: >-
+      {{ platform_ini_sections | combine({'web': (host_configuration.config.web | default({}))
+            | combine({'bind-web-address': web_bind_address, 'web-secret-key': effective_web_secret_key})}) }}
+  when: web_enabled | bool
+  no_log: true
+
+- name: write named INI sections
+  ansible.builtin.include_tasks: write_ini_section.yml
+  loop: "{{ platform_ini_sections.keys() | list }}"
+  loop_control:
+    loop_var: ini_section
