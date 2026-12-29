@@ -4,16 +4,14 @@
   when: ansible_distribution == "Ubuntu"
   assert:
     that:
-      - (ansible_distribution_major_version | int >= 18)
-      - (ansible_distribution_major_version | int <= 22)
-    fail_msg: "the system is identified as Ubuntu:{{ansible_distribution_major_version}}, which is not supported"
+      - (ansible_distribution_major_version | int >= 20)
+    fail_msg: "the system is identified as Ubuntu:{{ansible_distribution_major_version}}, which is not supported (requires Ubuntu 20.04+)"
 - name: check debian version
   when: ansible_distribution == "Debian"
   assert:
     that:
-      - ansible_distribution_major_version | int >= 10
-      - ansible_distribution_major_version | int < 11
-    fail_msg: "the system is identified as Debian:{{ansible_distribution_major_version}}, which is not supported"
+      - (ansible_distribution_major_version | int >= 11)
+    fail_msg: "the system is identified as Debian:{{ansible_distribution_major_version}}, which is not supported (requires Debian 11+)"
 
 - name: install system packages
   become: yes
@@ -26,25 +24,21 @@
       name:
       - build-essential
       - git
+      - openssl
       - python3-dev
+      - python3-packaging
       - python3-pip
       - python3-venv
       - libssl-dev
       - libevent-dev
       - libzmq3-dev
-
-  - name: install rsync if local volttron source is being used
-    when: volttron_use_local_source
-    apt:
-      state: present
-      name:
-      - rsync
+      update_cache: yes
 
   - name: install extra packages from inventory
     when: (extra_system_packages | length) > 0
     apt:
       state: present
-      name: extra_system_packages
+      name: "{{ extra_system_packages }}"
 
   - name: install rabbitmq
     when: messagebus == 'rmq'

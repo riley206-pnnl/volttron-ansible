@@ -13,10 +13,9 @@ Restart=on-failure
 RestartSec=5s
 Type=simple
 User={{ ansible_user }}
-Group={{ ansible_user }}
 WorkingDirectory={{volttron_home}}
-StandardOutput=null
-StandardError=null
+StandardOutput=journal
+StandardError=journal
 #Uncomment and change this to specify a different VOLTTRON_HOME
 Environment="VOLTTRON_HOME={{volttron_home}}" "PATH={{volttron_venv}}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "VIRTUAL_ENV={{volttron_venv}}"
 ExecStart={{volttron_venv}}/bin/python {{volttron_venv}}/bin/volttron --log-config {{volttron_log_config}}

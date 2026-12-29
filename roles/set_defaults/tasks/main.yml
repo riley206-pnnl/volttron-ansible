@@ -27,28 +27,9 @@
     #    as well as dependencies of ansible's modules
     venv_for_ansible: "{{ venv_for_ansible | default('{{ ansible_env.HOME }}/ansible_venv') | regex_replace('^~\/', '{{ ansible_env.HOME }}/') }}"
 
-    ## variables related to the version of volttron to be installed ##
-    ###
-    #  [boolean] default: ``False``
-    #    if true then copy the volttron source tree where this playbook is located, rather than a github clone
-    volttron_use_local_source: "{{ volttron_use_local_source | default(False) }}"
-    ###
-    #  [string] default ``https://github.com/volttron/volttron.git``
-    #    The repo url to use when cloning the volttron source.
-    volttron_repo_url: "{{ volttron_repo_url | default('https://github.com/volttron/volttron.git') }}"
-
-    # volttron_git_organization: "{{ volttron_git_organization | default('volttron') }}"
-    ###
-    #  [string] default: ``main``
-    #    The branch portion of the source url used to retrieve the VOLTTRON source.
-    #    The full url is of the form
-    #    ``https://github.com/{{ volttron_git_organization }}/{{ volttron_git_repo }}/archive/{{ volttron_git_branch }}.tar.gz``
-    # volttron_git_branch: "{{ volttron_git_branch | default('main') }}"
-    ###
-    #  [bool] default: ``false``
-    #    Enable the force flag when cloning and/or updating volttron root.
-    #    If true, will discard any local changes to tracked files (but does retain untracked files).
-    # volttron_git_force_clone: "{{ volttron_git_force_clone | default(False) }}"
+    #  [string] default: ``INFO``
+    #    Logging level for VOLTTRON rotating log handler and root logger.
+    volttron_log_level: "{{ volttron_log_level | default('INFO') }}"
 
     ## variables related to where volttron source and platform state are stored on the node
     ###
@@ -139,9 +120,14 @@
   ansible.builtin.set_fact:
     messagebus: "{{ host_configuration.config.volttron['messagebus'] | default('zmq') }}"
     instance_name: "{{ host_configuration.config.volttron['instance-name'] | default(inventory_hostname) }}"
+    platform_packages: "{{ host_configuration.platform_packages | default(platform_packages | default(['volttron-core>=2.0.0rc13', 'volttron-lib-zmq', 'volttron-lib-auth>=2.0.0rc3'])) }}"
     web_enabled: "{{ host_configuration.web_setup.enabled | default(True) }}"
     web_bind_address: "{{ host_configuration.config.web['bind-web-address'] | default('http://127.0.0.1:8443') }}"
     web_secret_key: "{{ host_configuration.config.web['web-secret-key'] | default('') }}"
+    web_ssl_cert: "{{ host_configuration.config.web['web-ssl-cert'] | default('') }}"
+    web_ssl_key: "{{ host_configuration.config.web['web-ssl-key'] | default('') }}"
+    web_generate_self_signed_cert: "{{ host_configuration.web_setup['generate-self-signed-cert'] | default(False) }}"
+    web_cert_san_hosts: "{{ host_configuration.web_setup['cert-san-hosts'] | default([]) }}"
     web_admin_user: "{{ host_configuration.web_setup['admin-user'] | default('') }}"
     web_admin_password: "{{ host_configuration.web_setup['admin-password'] | default('') }}"
     web_admin_groups: "{{ host_configuration.web_setup['admin-groups'] | default(['admin', 'vui']) }}"
@@ -153,11 +139,10 @@
     msg:
     - "verbose_debug_tasks {{ verbose_debug_tasks }}"
     - "extra_system_packages {{ extra_system_packages }}"
-    - "extra_system_packages {{ extra_system_packages }}"
     - "venv_for_ansible {{ venv_for_ansible }}"
-    - "volttron_use_local_source {{ volttron_use_local_source }}"
     - "volttron_home {{ volttron_home }}"
     - "volttron_log_file {{ volttron_log_file }}"
+    - "volttron_log_level {{ volttron_log_level }}"
     - "volttron_venv {{ volttron_venv }}"
     - "platform_state {{ platform_state }}"
     - "host_configs_dir {{ host_configs_dir }}"
@@ -170,7 +155,9 @@
     - "--- values determined from configuration files ---"
     - "messagebus {{ messagebus }}"
     - "instance_name {{ instance_name }}"
+    - "platform_packages {{ platform_packages }}"
     - "web_enabled {{ web_enabled }}"
     - "web_bind_address {{ web_bind_address }}"
+    - "web_generate_self_signed_cert {{ web_generate_self_signed_cert }}"
     - "web_admin_user {{ web_admin_user }}"
   when: verbose_debug_tasks | bool

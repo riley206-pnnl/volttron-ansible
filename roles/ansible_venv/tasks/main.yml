@@ -9,7 +9,7 @@
     virtualenv_command: "{{ ansible_python_interpreter }} -m venv"
     name:
     - cython
-  when: ansible_architecture in ["arm7l"]
+  when: ansible_architecture in ["armv7l"]
   environment:
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
@@ -19,11 +19,12 @@
 # Create a dedicated venv to be used by ansible, where dependencies for any
 # modules may be installed, leaving both the system, and the volttron venv
 # free of those packages
-- name: Create ansbile virtual env
+- name: Create ansible virtual env
   pip:
     virtualenv: "{{ venv_for_ansible }}"
     virtualenv_command: "{{ ansible_python_interpreter }} -m venv"
     name:
+    - packaging
     - pexpect
   environment:
     http_proxy: "{{ http_proxy }}"

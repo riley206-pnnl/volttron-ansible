@@ -9,7 +9,7 @@ namespace: volttron
 name: deployment
 
 # The version of the collection. Must be compatible with semantic versioning
-version: 2.0.1
+version: 2.1.0
 
 # The path to the Markdown (.md) readme file. This path is relative to the root of the collection
 readme: README.md
@@ -32,7 +32,7 @@ description: resource for creating and managing deployments of VOLTTRON
 
 # The path to the license file for the collection. This path is relative to the root of the collection. This key is
 # mutually exclusive with 'license'
-license_file: '../../LICENSE.MD'
+license_file: 'LICENSE'
 
 # A list of tags you want to associate with the collection for indexing/searching. A tag name has the same character
 # requirements as 'namespace' and 'name'
@@ -46,13 +46,13 @@ dependencies:
   community.general: ">=1.0.0"
 
 # The URL of the originating SCM repository
-repository: https://github.com/volttron/volttron
+repository: https://github.com/eclipse-volttron/volttron-ansible
 
 # The URL to any online docs
-documentation: http://docs.example.com
+documentation: https://eclipse-volttron.readthedocs.io/
 
 # The URL to the homepage of the collection/project
 homepage: https://volttron.org
 
 # The URL to the collection issue tracker
-issues: http://github.com/volttron/volttron/issues
+issues: https://github.com/eclipse-volttron/volttron-ansible/issues

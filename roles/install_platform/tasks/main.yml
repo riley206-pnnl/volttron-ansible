@@ -2,17 +2,12 @@
 #  vars:
 #    volttron_source_changed: no
 
-- name: update pip in venv {{ volttron_venv }}
+- name: ensure pip in venv {{ volttron_venv }}
   pip:
     virtualenv: "{{ volttron_venv }}"
     virtualenv_command: "{{ python_interpreter }} -m venv"
-    ## We add setuptools here because the module needs at
-    ## a non-empty target list to avoid warnings and report
-    ## change status correctly. The updates are separated because
-    ## they fail when they are listed together. Probably an
-    ## ordering thing.
     name:
-    - pip>18.1
+    - pip
   environment:
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
@@ -21,10 +16,7 @@
   pip:
     virtualenv: "{{ volttron_venv }}"
     virtualenv_command: "{{ python_interpreter }} -m venv"
-    name:
-      - volttron-core>=2.0.0rc13 
-      - volttron-lib-zmq
-      - volttron-lib-auth>=2.0.0rc3
+    name: "{{ platform_packages }}"
   environment:
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
@@ -39,11 +31,64 @@
     https_proxy: "{{ https_proxy }}"
   when: web_enabled | bool
 
+- name: verify VOLTTRON platform executables
+  ansible.builtin.command:
+    argv:
+    - "{{ volttron_venv }}/bin/volttron"
+    - --version
+  changed_when: false
+
 - name: ensure VOLTTRON_HOME exists
   file:
     path: "{{ volttron_home }}"
     state: directory
     mode: 0755
+
+- name: generate self-signed TLS certificate for VOLTTRON web service
+  ansible.builtin.command:
+    argv:
+    - "{{ volttron_venv }}/bin/python"
+    - -c
+    - >-
+      import ipaddress, json, os, subprocess, sys;
+      from pathlib import Path;
+      cert_dir = Path(sys.argv[1]);
+      cert_path = cert_dir / 'web-server.crt';
+      key_path = cert_dir / 'web-server.key';
+      if cert_path.is_file() and key_path.is_file():
+          print('UNCHANGED'); sys.exit(0);
+      hosts = json.loads(sys.argv[2]);
+      sans = ['DNS:localhost', 'IP:127.0.0.1'];
+      cn = 'localhost';
+      for raw in hosts:
+          h = str(raw or '').strip().strip('[]');
+          if not h or h in ('0.0.0.0', '::', '*'): continue;
+          if cn == 'localhost': cn = h;
+          try:
+              ipaddress.ip_address(h); entry = f'IP:{h}'
+          except ValueError:
+              entry = f'DNS:{h}'
+          if entry not in sans: sans.append(entry);
+      cert_dir.mkdir(parents=True, exist_ok=True);
+      os.chmod(cert_dir, 0o700);
+      subprocess.run([
+          'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+          '-sha256', '-days', '825',
+          '-keyout', str(key_path), '-out', str(cert_path),
+          '-subj', f'/CN={cn}',
+          '-addext', 'subjectAltName=' + ','.join(sans),
+      ], check=True);
+      os.chmod(key_path, 0o600);
+      os.chmod(cert_path, 0o644);
+      print('CHANGED')
+    - "{{ volttron_home }}/certificates"
+    - "{{ web_cert_san_hosts | to_json }}"
+  register: web_self_signed_cert_result
+  changed_when: "web_self_signed_cert_result.stdout | trim == 'CHANGED'"
+  when:
+  - web_enabled | bool
+  - web_generate_self_signed_cert | bool
+  - not ((web_ssl_cert | length > 0) and (web_ssl_key | length > 0))
 
 - name: create VOLTTRON logging configuration
   template:

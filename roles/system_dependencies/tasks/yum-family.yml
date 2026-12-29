@@ -1,11 +1,11 @@
 ### Install system packages on yum-based systems (tested centos)
 ---
-- name: check centos versions
-  when: ansible_distribution == "CentOS"
+- name: check RedHat family versions
+  when: ansible_os_family == "RedHat"
   assert:
     that:
-      - ansible_distribution_major_version | int >= 7
-      - ansible_distribution_major_version | int < 9
+      - ansible_distribution_major_version | int >= 8
+    fail_msg: "the system is identified as {{ ansible_distribution }}:{{ ansible_distribution_major_version }}, which is not supported (requires version 8+)"
 
 - name: install system packages
   become: yes
@@ -13,58 +13,43 @@
   block:
 
   - name: Install base software
-    yum:
-      update_cache: yes
+    ansible.builtin.package:
       state: present
       name:
       - automake
       - gcc
       - gcc-c++
-      - kernel-devel
+      - git
       - libevent-devel
       - make
       - openssl
       - openssl-devel
       - python3
       - python3-devel
-    ignore_errors: yes
-    register: yum_result
-  - name: yum result failure details
-    when: yum_result is failed
-    debug:
-      msg:
-      - "{{yum_result}}"
+      - python3-pip
+      - zeromq-devel
+    register: pkg_result
 
   - name: SELinux for new python if required
-    when: ansible_selinux.status == "enabled"
-    yum:
+    when: ansible_selinux.status is defined and ansible_selinux.status == "enabled"
+    ansible.builtin.package:
       state: present
       name:
-      - libselinux-python3
+      - python3-libselinux
 
   - name: install extra system packages from inventory
-    when: (extra_system_packages | length) >0
-    yum:
+    when: (extra_system_packages | length) > 0
+    ansible.builtin.package:
       state: present
-      name: extra_system_packages
+      name: "{{ extra_system_packages }}"
 
   - name: install rabbitmq
     when: messagebus == 'rmq'
-    block:
-    - name: Add yum repository for erlang
-      yum_repository:
-        name: "rabbitmq-erlang"
-        description: "rabbitmq-erlang"
-        baseurl: "https://dl.bintray.com/rabbitmq-erlang/rpm/erlang/21/el/{{ ansible_distribution_major_version }}"
-        gpgcheck: yes
-        gpgkey: https://dl.bintray.com/rabbitmq/Keys/rabbitmq-release-signing-key.asc
-        repo_gpgcheck: no
-        enabled: yes
-    - name:
-      yum:
-        state: present
-        name:
-        - erlang
+    ansible.builtin.fail:
+      msg: >-
+        Automated RabbitMQ/Erlang repo installation on RedHat-family hosts is not supported
+        because the legacy Bintray repository was retired. Pre-install Erlang/RabbitMQ or use
+        messagebus=zmq.
 
   - name: note that dependencies were installed
     set_fact:

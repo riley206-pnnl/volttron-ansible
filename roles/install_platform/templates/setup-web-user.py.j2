@@ -11,7 +11,18 @@ password = os.environ["VOLTTRON_WEB_ADMIN_PASSWORD"]
 groups = json.loads(os.environ.get("VOLTTRON_WEB_ADMIN_GROUPS", "[]"))
 
 users_file = volttron_home / "web-users.json"
-users = json.loads(users_file.read_text()) if users_file.exists() else {}
+
+try:
+    from volttron.services.web.user_manager import add_web_user, load_web_users
+except ImportError:
+    add_web_user = None
+    load_web_users = None
+
+if load_web_users is not None:
+    users = load_web_users()
+else:
+    users = json.loads(users_file.read_text()) if users_file.exists() else {}
+
 existing_user = users.get(username, {})
 existing_hash = existing_user.get("hashed_password")
 changed = (
@@ -20,11 +31,15 @@ changed = (
     or existing_user.get("groups", []) != groups
 )
 if changed:
-    users[username] = {
-        "hashed_password": argon2.hash(password),
-        "groups": groups,
-    }
-    users_file.write_text(json.dumps(users, indent=2))
-    users_file.chmod(0o600)
+    if add_web_user is not None:
+        add_web_user(username=username, unencrypted_pw=password, groups=groups, overwrite=True)
+    else:
+        users[username] = {
+            "hashed_password": argon2.hash(password),
+            "groups": groups,
+        }
+        users_file.write_text(json.dumps(users, indent=2))
+    if users_file.exists():
+        users_file.chmod(0o600)
 
 print("CHANGED" if changed else "UNCHANGED")

@@ -10,7 +10,7 @@
     'handlers': {
         'rotating': {
             'class': 'logging.handlers.RotatingFileHandler',
-            'level': 'DEBUG',
+            'level': {{ volttron_log_level | default('INFO') | to_json }},
             'formatter': 'agent',
             'filename': {{ (volttron_log_file | regex_replace('^~', ansible_env.HOME)) | to_json }},
             'maxBytes': {{ volttron_log_max_bytes }},
@@ -20,6 +20,6 @@
     },
     'root': {
         'handlers': ['rotating'],
-        'level': 'DEBUG',
+        'level': {{ volttron_log_level | default('INFO') | to_json }},
     },
 }

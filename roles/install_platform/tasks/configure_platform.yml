@@ -29,11 +29,32 @@
                                        recursive=true) }}
   no_log: true
 
+- name: resolve effective TLS certificate paths and web bind address
+  ansible.builtin.set_fact:
+    effective_web_ssl_cert: >-
+      {{ web_ssl_cert if ((web_ssl_cert | length > 0) and (web_ssl_key | length > 0))
+         else ((volttron_home ~ '/certificates/web-server.crt') if (web_generate_self_signed_cert | bool) else '') }}
+    effective_web_ssl_key: >-
+      {{ web_ssl_key if ((web_ssl_cert | length > 0) and (web_ssl_key | length > 0))
+         else ((volttron_home ~ '/certificates/web-server.key') if (web_generate_self_signed_cert | bool) else '') }}
+  when: web_enabled | bool
+  no_log: true
+
 - name: add the web INI section when enabled
   ansible.builtin.set_fact:
     platform_ini_sections: >-
       {{ platform_ini_sections | combine({'web': (host_configuration.config.web | default({}))
-            | combine({'bind-web-address': web_bind_address, 'web-secret-key': effective_web_secret_key})}) }}
+            | combine({
+                'bind-web-address': (web_bind_address | regex_replace('^http://', 'https://'))
+                  if ((effective_web_ssl_cert | length > 0) and (effective_web_ssl_key | length > 0))
+                  else web_bind_address,
+                'web-secret-key': effective_web_secret_key,
+              })
+            | combine(
+                {'web-ssl-cert': effective_web_ssl_cert, 'web-ssl-key': effective_web_ssl_key}
+                if ((effective_web_ssl_cert | length > 0) and (effective_web_ssl_key | length > 0))
+                else {}
+              )}) }}
   when: web_enabled | bool
   no_log: true
 

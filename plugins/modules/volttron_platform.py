@@ -42,6 +42,7 @@
 # docs here: https://docs.ansible.com/ansible/latest/dev_guide/developing_modules_documenting.html
 
 import os
+import shutil
 import subprocess
 import time
 
@@ -167,49 +168,80 @@ def check_pid(pid_file):
             is_running = False
     return is_running
 
+def _systemctl_path():
+    return shutil.which("systemctl") or "/usr/bin/systemctl"
+
+
+def is_service_active(systemctl_bin, service_name):
+    result = subprocess.run(
+        args=[systemctl_bin, "is-active", "--quiet", service_name],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return result.returncode == 0
+
+
+def wait_for_platform_state(
+    pid_file_path,
+    desired_state,
+    systemctl_bin,
+    service_name,
+    timeout=30.0,
+    interval=0.5,
+):
+    deadline = time.monotonic() + timeout
+    while True:
+        is_running = check_pid(pid_file_path)
+        if desired_state == "running" and is_running:
+            return True
+        if desired_state == "stopped" and not is_running and not is_service_active(systemctl_bin, service_name):
+            return False
+        if time.monotonic() >= deadline:
+            return is_running
+        time.sleep(interval)
+
+
 def execute_task(module):
     ''' ensure that the platform is in the desired running/not-running state
 
     Uses the VOLTTRON_PID file in the configured volttron_home to determine if the platform
     is currently running, and compares that against the configured desired state. If the
-    state does not match the desired state, uses a subprocess to call either the stop-volttron
-    or the start-volttron script as appropriate to reach the desired state and then uses the
-    (possibly updated) VOLTTRON_PID file to re-check the resulting state.
+    state does not match the desired state, uses a subprocess to call systemctl start or stop
+    for the configured service and polls VOLTTRON_PID until the desired state is reached.
 
-    In the even that the detected state is found to be present, the function returns with 'changed'=False
-    If a start or stopped script is run, 'changed' will always be True, but the process may
-    still report as failed if either the start/stop script return code indicates an error, or if
-    the state detected after the script is run does not match the desired state.
+    In the event that the detected state is found to be present, the function returns with 'changed'=False.
+    If a start or stop command is run, 'changed' will always be True, but the process may
+    still report as failed if either systemctl returns an error, or if the state detected
+    after polling does not match the desired state.
 
     Note:
     - In the event of failure, this function will call the module's fail_json method immediately.
     '''
     results = {}
     params = module.params
+    systemctl_bin = _systemctl_path()
+    service_name = f"volttron-{params['instance_name']}"
 
     available_scripts = {
         "running": [
-            "/usr/bin/systemctl",
+            systemctl_bin,
             "start",
-            f"volttron-{params['instance_name']}"
+            service_name,
         ],
         "stopped": [
-            "/usr/bin/systemctl",
+            systemctl_bin,
             "stop",
-            f"volttron-{params['instance_name']}"
+            service_name,
         ],
-
     }
 
-
-    is_running = False
     pid_file_path = os.path.join(params['volttron_home'], 'VOLTTRON_PID')
     is_running = check_pid(pid_file_path)
 
     # if already in the desired state, do nothing
     if params['state'] == "running" and is_running:
         return results
-    if params['state'] == "stopped" and not is_running:
+    if params['state'] == "stopped" and not is_running and not is_service_active(systemctl_bin, service_name):
         return results
 
     # since not in the desired state, attempt to move to that state
@@ -217,30 +249,34 @@ def execute_task(module):
     subprocess_env.update({
         'VOLTTRON_HOME': params['volttron_home'],
     })
+    cmd = available_scripts[params['state']]
     script_result = subprocess.run(
-        args = " ".join(available_scripts[params['state']]),
-        stdout = subprocess.PIPE,
-        stderr = subprocess.PIPE,
-        shell = True,
-        cwd = params['volttron_venv'],
-        executable = '/bin/bash',
-        env = subprocess_env,
+        args=cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+        cwd=params['volttron_venv'],
+        env=subprocess_env,
         preexec_fn=os.setpgrp,
     )
     results.update({
-        'command': script_result.args,
+        'command': cmd,
         'return_code': script_result.returncode,
         'stdout': script_result.stdout.decode(),
         'stderr': script_result.stderr.decode(),
         'changed': True,
     })
 
-    time.sleep(15)
-    # if script failed, propagate failure
+    # if script failed, propagate failure immediately
     if script_result.returncode != 0:
-        module.fail_json(msg=f'{available_scripts[params["state"]]} returned an error', **results)
-    # re-check state and fail if not in desired state
-    is_running = check_pid(pid_file_path)
+        module.fail_json(msg=f'{cmd} returned an error', **results)
+    # poll until state converges (bounded timeout)
+    is_running = wait_for_platform_state(
+        pid_file_path,
+        params['state'],
+        systemctl_bin,
+        service_name,
+    )
     if params['state'] == "running" and not is_running:
         module.fail_json(msg='start script returned success but VOLTTRON PID not found', **results)
     if params['state'] == 'stopped' and is_running:
