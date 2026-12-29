@@ -12,24 +12,80 @@
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
 
+- name: classify platform and web package specifications
+  ansible.builtin.set_fact:
+    platform_editable_packages: >-
+      {{ platform_packages
+         | select('match', '^(/|~|\./|\.\./)')
+         | reject('search', '\.(whl|tar\.gz|tgz|zip)$')
+         | list }}
+    platform_standard_packages: >-
+      {{ platform_packages
+         | reject('in', (platform_packages
+                         | select('match', '^(/|~|\./|\.\./)')
+                         | reject('search', '\.(whl|tar\.gz|tgz|zip)$')
+                         | list))
+         | list }}
+    web_editable_packages: >-
+      {{ web_packages
+         | select('match', '^(/|~|\./|\.\./)')
+         | reject('search', '\.(whl|tar\.gz|tgz|zip)$')
+         | list }}
+    web_standard_packages: >-
+      {{ web_packages
+         | reject('in', (web_packages
+                         | select('match', '^(/|~|\./|\.\./)')
+                         | reject('search', '\.(whl|tar\.gz|tgz|zip)$')
+                         | list))
+         | list }}
+
 - name: install the VOLTTRON platform
   pip:
     virtualenv: "{{ volttron_venv }}"
     virtualenv_command: "{{ python_interpreter }} -m venv"
-    name: "{{ platform_packages }}"
+    name: "{{ platform_standard_packages }}"
   environment:
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
+  when: platform_standard_packages | length > 0
+
+- name: install editable local VOLTTRON platform packages
+  pip:
+    virtualenv: "{{ volttron_venv }}"
+    virtualenv_command: "{{ python_interpreter }} -m venv"
+    name: "{{ item }}"
+    editable: true
+  loop: "{{ platform_editable_packages }}"
+  environment:
+    http_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
+  when: platform_editable_packages | length > 0
 
 - name: install VOLTTRON web packages
   pip:
     virtualenv: "{{ volttron_venv }}"
     virtualenv_command: "{{ python_interpreter }} -m venv"
-    name: "{{ web_packages }}"
+    name: "{{ web_standard_packages }}"
   environment:
     http_proxy: "{{ http_proxy }}"
     https_proxy: "{{ https_proxy }}"
-  when: web_enabled | bool
+  when:
+  - web_enabled | bool
+  - web_standard_packages | length > 0
+
+- name: install editable local VOLTTRON web packages
+  pip:
+    virtualenv: "{{ volttron_venv }}"
+    virtualenv_command: "{{ python_interpreter }} -m venv"
+    name: "{{ item }}"
+    editable: true
+  loop: "{{ web_editable_packages }}"
+  environment:
+    http_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
+  when:
+  - web_enabled | bool
+  - web_editable_packages | length > 0
 
 - name: verify VOLTTRON platform executables
   ansible.builtin.command:
@@ -49,38 +105,53 @@
     argv:
     - "{{ volttron_venv }}/bin/python"
     - -c
-    - >-
-      import ipaddress, json, os, subprocess, sys;
-      from pathlib import Path;
-      cert_dir = Path(sys.argv[1]);
-      cert_path = cert_dir / 'web-server.crt';
-      key_path = cert_dir / 'web-server.key';
+    - |
+      import ipaddress
+      import json
+      import os
+      import subprocess
+      import sys
+      from pathlib import Path
+
+      cert_dir = Path(sys.argv[1])
+      cert_path = cert_dir / "web-server.crt"
+      key_path = cert_dir / "web-server.key"
       if cert_path.is_file() and key_path.is_file():
-          print('UNCHANGED'); sys.exit(0);
-      hosts = json.loads(sys.argv[2]);
-      sans = ['DNS:localhost', 'IP:127.0.0.1'];
-      cn = 'localhost';
+          print("UNCHANGED")
+          sys.exit(0)
+
+      hosts = json.loads(sys.argv[2])
+      sans = ["DNS:localhost", "IP:127.0.0.1"]
+      cn = "localhost"
       for raw in hosts:
-          h = str(raw or '').strip().strip('[]');
-          if not h or h in ('0.0.0.0', '::', '*'): continue;
-          if cn == 'localhost': cn = h;
+          h = str(raw or "").strip().strip("[]")
+          if not h or h in ("0.0.0.0", "::", "*"):
+              continue
+          if cn == "localhost":
+              cn = h
           try:
-              ipaddress.ip_address(h); entry = f'IP:{h}'
+              ipaddress.ip_address(h)
+              entry = f"IP:{h}"
           except ValueError:
-              entry = f'DNS:{h}'
-          if entry not in sans: sans.append(entry);
-      cert_dir.mkdir(parents=True, exist_ok=True);
-      os.chmod(cert_dir, 0o700);
-      subprocess.run([
-          'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-          '-sha256', '-days', '825',
-          '-keyout', str(key_path), '-out', str(cert_path),
-          '-subj', f'/CN={cn}',
-          '-addext', 'subjectAltName=' + ','.join(sans),
-      ], check=True);
-      os.chmod(key_path, 0o600);
-      os.chmod(cert_path, 0o644);
-      print('CHANGED')
+              entry = f"DNS:{h}"
+          if entry not in sans:
+              sans.append(entry)
+
+      cert_dir.mkdir(parents=True, exist_ok=True)
+      os.chmod(cert_dir, 0o700)
+      subprocess.run(
+          [
+              "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+              "-sha256", "-days", "825",
+              "-keyout", str(key_path), "-out", str(cert_path),
+              "-subj", f"/CN={cn}",
+              "-addext", "subjectAltName=" + ",".join(sans),
+          ],
+          check=True,
+      )
+      os.chmod(key_path, 0o600)
+      os.chmod(cert_path, 0o644)
+      print("CHANGED")
     - "{{ volttron_home }}/certificates"
     - "{{ web_cert_san_hosts | to_json }}"
   register: web_self_signed_cert_result
