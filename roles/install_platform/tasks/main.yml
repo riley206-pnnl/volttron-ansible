@@ -15,7 +15,7 @@
     - pip>18.1
   environment:
     http_proxy: "{{ http_proxy }}"
-    https_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
 
 - name: install the VOLTTRON platform
   pip:
@@ -27,7 +27,7 @@
       - volttron-lib-auth>=2.0.0rc3
   environment:
     http_proxy: "{{ http_proxy }}"
-    https_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
 
 - name: install VOLTTRON web packages
   pip:
@@ -36,7 +36,7 @@
     name: "{{ web_packages }}"
   environment:
     http_proxy: "{{ http_proxy }}"
-    https_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
   when: web_enabled | bool
 
 - name: ensure VOLTTRON_HOME exists

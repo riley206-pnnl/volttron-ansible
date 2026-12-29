@@ -156,11 +156,14 @@ def check_pid(pid_file):
     '''
     is_running = False
     if os.path.exists(pid_file):
-        pid = int(open(pid_file, 'r').read())
         try:
+            with open(pid_file, 'r') as handle:
+                pid = int(handle.read().strip())
             os.kill(pid, 0)
             is_running = True
-        except OSError:
+        except PermissionError:
+            is_running = True
+        except (ValueError, ProcessLookupError, OSError):
             is_running = False
     return is_running
 

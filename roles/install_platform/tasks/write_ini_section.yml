@@ -6,6 +6,6 @@
     option: "{{ item.key }}"
     value: "{{ item.value }}"
     mode: '0600'
-    backup: true
+    backup: false
   loop: "{{ platform_ini_sections[ini_section] | dict2items }}"
   no_log: true
