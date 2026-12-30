@@ -87,18 +87,20 @@
   - web_enabled | bool
   - web_editable_packages | length > 0
 
-- name: verify VOLTTRON platform executables
-  ansible.builtin.command:
-    argv:
-    - "{{ volttron_venv }}/bin/volttron"
-    - --version
-  changed_when: false
-
 - name: ensure VOLTTRON_HOME exists
   file:
     path: "{{ volttron_home }}"
     state: directory
     mode: 0755
+
+- name: verify VOLTTRON platform executables
+  ansible.builtin.command:
+    argv:
+    - "{{ volttron_venv }}/bin/volttron"
+    - --version
+  environment:
+    VOLTTRON_HOME: "{{ volttron_home }}"
+  changed_when: false
 
 - name: generate self-signed TLS certificate for VOLTTRON web service
   ansible.builtin.command:
